@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZCY 生日快乐 🩵</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #00050a; /* 深蓝色背景 */
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            touch-action: none;
+        }
+        /* UI 界面 */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 10;
+        }
+        #title-top {
+            margin-top: 40px;
+            color: #87CEEB;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 0 0 15px rgba(0, 191, 255, 0.8);
+            opacity: 0;
+            transition: opacity 1s;
+        }
+        .btn-group {
+            margin-bottom: 40px;
+            pointer-events: auto;
+        }
+        button {
+            padding: 15px 35px;
+            font-size: 1.1rem;
+            background: rgba(0, 191, 255, 0.2);
+            color: #87CEEB;
+            border: 2px solid #00BFFF;
+            border-radius: 30px;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 0 20px rgba(0, 191, 255, 0.3);
+        }
+        /* 启动遮罩 */
+        #overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #001a33 0%, #00050a 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: #87CEEB;
+            text-align: center;
+            padding: 20px;
+        }
+        .heart-icon { color: #87CEEB; font-size: 50px; margin-bottom: 20px; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+    <!-- 初始进入界面 -->
+    <div id="overlay">
+        <div class="heart-icon">🩵</div>
+        <h2 style="letter-spacing: 2px;">ZCY</h2>
+        <p>专属蓝色粒子蛋糕已准备好</p>
+        <button onclick="startExperience()">开启惊喜</button>
+    </div>
+
+    <div id="ui-layer">
+        <div id="title-top">对着话筒吹气熄灭蜡烛 🎂</div>
+        <div class="btn-group">
+            <button id="reset-btn" style="display: none;" onclick="resetCandles()">重新点燃</button>
+        </div>
+    </div>
+
+    <!-- 引入 Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        let scene, camera, renderer, starStuff;
+        let cakeGroup, flames = [];
+        let audioContext, analyser, dataArray;
+        let isBlownOut = false;
+        let isStarted = false;
+
+        // 初始化场景
+        function initScene() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 6, 14);
+            camera.lookAt(0, 2, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.body.appendChild(renderer.domElement);
+
+            // 动态星空
+            const starGeo = new THREE.BufferGeometry();
+            const starCoords = [];
+            for (let i = 0; i < 1500; i++) {
+                starCoords.push((Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100);
+            }
+            starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starCoords, 3));
+            starStuff = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x87CEEB, size: 0.1 }));
+            scene.add(starStuff);
+        }
+
+        // 创建带文字的蓝色蛋糕
+        function createBlueCake() {
+            cakeGroup = new THREE.Group();
+
+            // 粒子层生成函数
+            const addLayer = (radius, height, y, color, count) => {
+                const geo = new THREE.BufferGeometry();
+                const pos = [];
+                for (let i = 0; i < count; i++) {
+                    const r = Math.sqrt(Math.random()) * radius;
+                    const theta = Math.random() * Math.PI * 2;
+                    pos.push(r * Math.cos(theta), Math.random() * height, r * Math.sin(theta));
+                }
+                geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+                const mat = new THREE.PointsMaterial({ color: color, size: 0.07, transparent: true, opacity: 0.8 });
+                const p = new THREE.Points(geo, mat);
+                p.position.y = y;
+                cakeGroup.add(p);
+            };
+
+            // 蛋糕双层（蓝色系）
+            addLayer(5, 3.5, 0, 0x00BFFF, 10000); // 底层：深天蓝
+            addLayer(3.8, 2.5, 3.5, 0x87CEEB, 6000); // 顶层：天蓝色
+
+            // --- 制作文字贴图 ---
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(0,0,0,0)';
+            ctx.fillRect(0, 0, 1024, 256);
+            ctx.font = 'Bold 80px Arial';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#00BFFF';
+            ctx.fillText('ZCY HAPPY BIRTHDAY 🩵', 512, 150);
+            
+            const textTex = new THREE.CanvasTexture(canvas);
+            const textMat = new THREE.MeshBasicMaterial({ map: textTex, transparent: true, side: THREE.DoubleSide });
+            const textGeo = new THREE.PlaneGeometry(8, 2);
+            const textMesh = new THREE.Mesh(textGeo, textMat);
+            textMesh.position.set(0, 1.8, 5.1); // 贴在侧面
+            cakeGroup.add(textMesh);
+
+            scene.add(cakeGroup);
+
+            // 蜡烛和蓝色火焰
+            const positions = [[0, 6, 0], [1.8, 6, 1.5], [-1.8, 6, 1.5], [1.8, 6, -1.5], [-1.8, 6, -1.5]];
+            positions.forEach(p => {
+                // 蓝色蜡烛身
+                const cGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.5);
+                const cMat = new THREE.MeshBasicMaterial({ color: 0x1E90FF });
+                const candle = new THREE.Mesh(cGeo, cMat);
+                candle.position.set(p[0], p[1], p[2]);
+                scene.add(candle);
+
+                // 火焰粒子
+                const fGeo = new THREE.BufferGeometry();
+                const fPos = [];
+                const fVels = [];
+                for(let i=0; i<120; i++) {
+                    fPos.push(0, 0, 0);
+                    fVels.push((Math.random()-0.5)*0.03, Math.random()*0.06, (Math.random()-0.5)*0.03);
+                }
+                fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fPos, 3));
+                const fMat = new THREE.PointsMaterial({
+                    color: 0x00FFFF, 
+                    size: 0.15, 
+                    transparent: true, 
+                    blending: THREE.AdditiveBlending 
+                });
+                const fPoints = new THREE.Points(fGeo, fMat);
+                fPoints.position.set(p[0], p[1] + 0.9, p[2]);
+                fPoints.userData = { vels: fVels };
+                scene.add(fPoints);
+                flames.push(fPoints);
+            });
+        }
+
+        // 麦克风控制
+        async function initAudio() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const source = audioContext.createMediaStreamSource(stream);
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 512;
+                source.connect(analyser);
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+            } catch (e) {
+                alert("请授权麦克风权限，否则无法体验吹灭效果");
+            }
+        }
+
+        function startExperience() {
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('title-top').style.opacity = 1;
+            if(!isStarted) {
+                initScene();
+                createBlueCake();
+                initAudio();
+                animate();
+                isStarted = true;
+            }
+        }
+
+        function resetCandles() {
+            isBlownOut = false;
+            document.getElementById('reset-btn').style.display = 'none';
+            document.getElementById('title-top').innerHTML = "对着话筒吹气熄灭蜡烛 🎂";
+            flames.forEach(f => {
+                f.material.color.setHex(0x00FFFF);
+                f.material.opacity = 1;
+                const pos = f.geometry.attributes.position.array;
+                for(let i=0; i<pos.length; i++) pos[i] = 0;
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            let vol = 0;
+            if (analyser) {
+                analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                // 关注高频吹气声
+                for(let i = 50; i < dataArray.length; i++) sum += dataArray[i];
+                vol = sum / (dataArray.length - 50);
+            }
+
+            // 自动缓慢旋转
+            cakeGroup.rotation.y += 0.005;
+            starStuff.rotation.y -= 0.001;
+
+            flames.forEach(f => {
+                const positions = f.geometry.attributes.position.array;
+                const vels = f.userData.vels;
+
+                if (!isBlownOut) {
+                    for (let i = 0; i < positions.length; i += 3) {
+                        positions[i] += vels[i] + (vol > 20 ? vol*0.003 : 0);
+                        positions[i+1] += vels[i+1];
+                        positions[i+2] += vels[i+2];
+                        if (positions[i+1] > 0.8) {
+                            positions[i] = (Math.random()-0.5)*0.1;
+                            positions[i+1] = 0;
+                            positions[i+2] = (Math.random()-0.5)*0.1;
+                        }
+                    }
+                    if (vol > 110) { // 强吹气
+                        isBlownOut = true;
+                        document.getElementById('title-top').innerHTML = "HAPPY BIRTHDAY ZCY 🩵";
+                        document.getElementById('reset-btn').style.display = 'inline-block';
+                    }
+                } else {
+                    // 熄灭变烟雾（金色/白色烟）
+                    f.material.color.setHex(0xAAAAAA);
+                    f.material.opacity *= 0.95;
+                    for (let i = 0; i < positions.length; i += 3) {
+                        positions[i+1] += 0.04;
+                        positions[i] += (Math.random()-0.5)*0.05;
+                    }
+                }
+                f.geometry.attributes.position.needsUpdate = true;
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // 适配窗口
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
